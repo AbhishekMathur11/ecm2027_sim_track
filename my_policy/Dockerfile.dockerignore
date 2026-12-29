@@ -1,0 +1,9 @@
+**
+!robofinals/__init__.py
+!robofinals/distributed/chamber_schema.py
+!robofinals/distributed/grpc_policy.py
+!robofinals/distributed/policy_v1_pb2.py
+!examples/policy_docker/example_policy.py
+!my_policy/*.py
+!my_policy/reference/*.npz
+!my_policy/weights/final.pt
