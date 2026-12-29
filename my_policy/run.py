@@ -18,7 +18,8 @@ def maker(files):
 
 
 ap = argparse.ArgumentParser()
-ap.add_argument("policy", nargs="*", default=os.environ.get("POLICY_FILES", "").split() or sorted(glob.glob(str(HERE / "reference/*.npz"))))
+ap.add_argument("policy", nargs="*", default=os.environ.get("POLICY_FILES", "").split() or
+                glob.glob(str(HERE / "weights/final.pt")) or sorted(glob.glob(str(HERE / "reference/*.npz"))))
 ap.add_argument("--max_steps", type=int, default=0, help="testing only: stop after this many (0: never)")
 ap.add_argument("--episodes", type=int, default=0, help="testing only: stop after this many (0: never)")
 ap.add_argument("--log"); args = ap.parse_args()

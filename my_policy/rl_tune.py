@@ -18,7 +18,7 @@ def propose(rows, rng):
 
 
 # Baseline runs of the same weights: style -> points.
-PRIOR = {"197": [13, 13], "13": [13], "157": [7, 7], "17": [5, 5], "107": [9]}
+PRIOR = {"197": [13, 13, 13], "13": [13, 7], "157": [7, 7, 7], "17": [13, 9, 9, 5], "107": [9, 9, 7]}
 
 
 def trust(rows, rng, weights):
