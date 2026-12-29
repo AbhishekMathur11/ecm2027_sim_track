@@ -17,13 +17,29 @@ def propose(rows, rng):
     return np.clip(rng.normal(mean, std), LOW, HIGH)
 
 
+# Baseline runs of the same weights: style -> points.
+PRIOR = {"197": [13, 13], "13": [13], "157": [7, 7], "17": [5, 5], "107": [9]}
+
+
+def trust(rows, rng, weights):
+    """Extra cost per style from its average score so far, plus noise so that untried styles get a turn."""
+    import torch
+    hold = torch.load(weights, map_location="cpu", weights_only=False)["hold"]; got = {k: list(v) for k, v in PRIOR.items()}
+    for r in rows: got.setdefault(r["style"], []).append(r["points"])
+    out = {}
+    for i in np.flatnonzero(hold < 25):
+        v = got.get(str(i), []); out[str(i)] = round(float(5 * (10 - np.mean(v)) * len(v) / (len(v) + 1) if v else 0) + rng.normal(0, 8 / np.sqrt(1 + len(v))), 1)
+    return out
+
+
 if __name__ == "__main__":
     out, port, cores, lane, weights = sys.argv[1:6]
     while not os.path.exists(out + ".stop"):
         with open(out, "a+") as f:                        # both workers share one results file
             fcntl.flock(f, fcntl.LOCK_EX); f.seek(0); all_rows = [json.loads(l) for l in f]
             trial = sum("start" in r for r in all_rows); f.write(json.dumps(dict(start=trial)) + "\n")
-        knobs = dict(zip(KEYS, map(float, propose([r for r in all_rows if "reward" in r], np.random.default_rng(trial)).round(4))))
+        rows, rng = [r for r in all_rows if "reward" in r], np.random.default_rng(trial)
+        knobs = dict(zip(KEYS, map(float, propose(rows, rng).round(4)))); knobs["styles"] = trust(rows, rng, weights)
         seed = 1000 + trial
         r = subprocess.run([lane, "rl", port, "5400", weights, str(seed)], capture_output=True, text=True, env={**os.environ, "CORES": cores, "KNOBS": json.dumps(knobs)})
         m = re.search(r"rl \d+ (\d+)/13 ([\d.]*)s? style (\S+) angle (\S+)(.*)", r.stdout)

@@ -40,6 +40,7 @@ class Learned(Tracker):
         d = self.ck["sponge"] - s
         cost = np.abs(np.degrees(wrap(d[:, 2], np.pi))) + 200 * np.hypot(d[:, 0], d[:, 1]) + 1000 * (self.ck["side"] != 1) + 1.0 * (self.ck["secs"] - 80)
         if "hold" in self.ck: cost = cost + 2 * np.minimum(self.ck["hold"], 1e4)                  # prefer a firm grip
+        for i, extra in self.knobs.get("styles", {}).items(): cost[int(i)] += extra       # learned trust in each style
         self.name = int(cost.argmin()) if self.forced is None else self.forced
         self.ref = True
 
