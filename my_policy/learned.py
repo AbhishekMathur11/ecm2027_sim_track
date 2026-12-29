@@ -1,4 +1,6 @@
 """Drive the robot with the trained chunking policy. Same interface as tracker.Tracker."""
+import json
+import os
 import numpy as np
 import torch
 from kinematics import base_in_world, mat_to_quat, quat_to_mat, transform
@@ -15,6 +17,8 @@ def six_to_mat(v):
 
 class Learned(Tracker):
     REPLAN, KEEP = 5, 5              # control steps between plans; how many recent plans are blended
+    # Tuned by trial and error in the simulator (rl_tune.py): deeper grip (m), scale on the wall and floor push, wiping speed.
+    KNOBS = dict(deep=0.0, wall=1.0, floor=1.0, wipe=1.0)
     LOOK_UNTIL = 3.0                 # stop updating the sponge pose this long (s) before the pickup
 
     def __init__(self, weights, style=None):
@@ -22,6 +26,7 @@ class Learned(Tracker):
         c = torch.load(weights, map_location="cpu", weights_only=False)
         self.net = ChunkPolicy(len(c["files"])).eval(); self.net.load_state_dict(c["net"])
         self.ck, self.forced = c, style
+        self.knobs = {**self.KNOBS, **c.get("knobs", {}), **json.loads(os.environ.get("KNOBS", "{}"))}
         self.reset()
 
     def reset(self):
@@ -67,7 +72,8 @@ class Learned(Tracker):
         y = self._target()
         off = np.hypot(*(y[:2] - state[:2])) + 0.3 * abs(wrap(y[2] - state[2]))
         wait = np.clip((self.STOP_AT - off) / (self.STOP_AT - self.SLOW_AT), 0, 1)              # let a lagging base catch up
-        self.progress += float(np.clip(rate, 0, 0.1) * wait)
+        m = self.ck["marks"]; slow = self.knobs["wipe"] if m[4] < self.progress < m[5] else 1.0
+        self.progress += float(np.clip(rate, 0, 0.1) * wait * slow)
         return y
 
     def act(self, obs):
@@ -82,7 +88,10 @@ class Learned(Tracker):
         state = np.r_[base[:2, 3], yaw, obs["eef_pos"].ravel(), *[m[:, :2].T.ravel() for m in em], obs["gripper_pos"]]
         y = self.drive(state)
         if "press" in self.ck:                            # lean into the face being wiped
-            t = self.ck["press"][self.name]; y[3:9] += t[min(int(self.progress / 0.05), len(t) - 1)]
+            t = self.ck["press"][self.name]; k = self.knobs
+            y[3:9] += t[min(int(self.progress / 0.05), len(t) - 1)] * np.array([k["wall"], k["wall"], k["floor"]] * 2)
+        lift = self.ck["marks"][3]                        # reach further along the fingers while closing on the sponge
+        y[6:9] -= six_to_mat(y[15:21])[:, 0] * self.knobs["deep"] * np.interp(self.progress, [lift - 2, lift - 1.2, lift, lift + .8], [0, 1, 1, 0])
         ahead = self._target(4)
         vel = (ahead[:3] - y[:3]) / (4 * DT); err = y[:3] - state[:3]; err[2] = wrap(err[2])
         lin = vel[:2] + self.KP * err[:2]; lin *= min(1, self.VMAX / (np.linalg.norm(lin) + 1e-9))
